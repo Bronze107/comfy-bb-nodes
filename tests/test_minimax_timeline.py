@@ -126,6 +126,12 @@ def test_transition_fallback_text_and_camera_sentence():
     assert "The camera pushes in." in out
 
 
+def test_unpunctuated_text_gets_a_period_before_the_camera_sentence():
+    slots = [slot(48, text="a bakery opens", transition="fade", camera="Push In")]
+    out = _assemble_prompt("A cyclist in the rain.", 124, slots, "", "")
+    assert "[Shot 2] At 00:02.000, the shot fades to a bakery opens. The camera pushes in." in out
+
+
 def test_frame_zero_slot_merges_into_shot_1():
     slots = [slot(0, text="she lifts her gaze"), slot(96, image=object())]
     out = _assemble_prompt("A cyclist in the rain.", 124, slots, "", "")
@@ -160,7 +166,7 @@ def test_execute_end_to_end_with_fakes():
     assert len(ref_items) == 2
     assert "Picture 1 (from Shot 1) aligns with the 0.00-second mark" in final
     assert "Picture 2 (from Shot 2) aligns with the 4.00-second mark" in final
-    assert result.ui == {"kf_batch": 2}
+    assert result.ui == {"kf_batch": [2]}
     values = cond[0][1]
     assert sorted(values["minimax_keyframes"], key=lambda k: k["resolved_frame_index"])[0]["resolved_frame_index"] == 0
     assert values["minimax_keyframes"][0]["latent"].shape == (1, 24, 1, 32, 32)

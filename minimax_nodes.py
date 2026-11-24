@@ -103,6 +103,14 @@ def _alignment_line(frame_count, slots, shot_opens):
     return "How the reference pictures align with the target video — " + "; ".join(parts) + "."
 
 
+def _append_sentence(body, fragment):
+    """Append a full sentence to a shot body, terminating the body first when the
+    user's text has no trailing punctuation so the two do not run together."""
+    if body and body[-1] not in ".!?":
+        body += "."
+    return (body + " " + fragment).strip()
+
+
 def _assemble_prompt(prompt, frame_count, slots, soundscape, music):
     """Build the final prompt text. `slots` must be sorted and frame-resolved;
     each slot gets a `picture` number when it carries an image."""
@@ -125,14 +133,14 @@ def _assemble_prompt(prompt, frame_count, slots, soundscape, music):
                          + (s["text"] or "the next scene."))
         elif s["text"]:
             target = 0 if s["index"] == 0 else len(shots) - 1
-            shots[target] = (shots[target] + " " + s["text"]).strip()
+            shots[target] = _append_sentence(shots[target], s["text"])
         additions = []
         if s["camera"] != "none":
             additions.append(CAMERA_PHRASES[s["camera"]])
         if s["picture"] is not None:
             additions.append(_keyframe_phrase(s["picture"], s["index"], frame_count))
         if additions:
-            shots[-1] = (shots[-1].rstrip() + " " + " ".join(additions)).strip()
+            shots[-1] = _append_sentence(shots[-1], " ".join(additions))
     if shots[0]:
         shots[0] = "[Shot 1] " + shots[0]
     elif any(t.strip() for t in shots[1:]):
@@ -285,12 +293,8 @@ class MiniMaxH3Timeline(io.ComfyNode):
                 io.Clip.Input("clip"),
                 io.Vae.Input("vae", optional=True, tooltip="Video VAE. Without it keyframe pictures and reference images only condition the text encoder."),
                 io.Vae.Input("audio_vae", optional=True, tooltip="Audio VAE, needed for reference audio."),
-                io.Int.Input("slot_count", default=1, min=0, max=MAX_SLOTS,
-                             tooltip="Number of visible keyframe slots. Inputs beyond this count are hidden and ignored, even if connected."),
                 io.Image.Input("kf_images", optional=True,
                                tooltip="Keyframe pictures, assigned to slots in timeline order: image 1 anchors the earliest frame, image 2 the next, and so on. Connect a batch (e.g. Load Image Batch) for several; slots beyond the batch are cut-only anchors. Each picture is cover-cropped to the canvas and numbered before reference images: keyframes are <Picture 1..K>, refs continue at K+1."),
-                io.String.Input("prompt", multiline=True, dynamic_prompts=True,
-                                tooltip="Shot 1 body: style, scene, first actions, dialogue. Text that already contains integrated_multimodal_description:, detailed_description: or subject_definitions: is used as-is."),
                 io.Float.Input("duration", default=5.0, min=5 / FPS, max=MAX_FRAMES / FPS, step=1 / FPS,
                                tooltip="Video length in seconds, snapped up to the model's 17k+5 frame grid at 24 fps (5.0s = 124 frames; trained range is ~124-362 frames)."),
                 io.Int.Input("width", default=1344, min=32, max=nodes.MAX_RESOLUTION, step=32),
@@ -313,10 +317,14 @@ class MiniMaxH3Timeline(io.ComfyNode):
                     template=io.Autogrow.TemplatePrefix(
                         input=io.Audio.Input("ref_audio", tooltip="Standalone reference audio"),
                         prefix="ref_audio_", min=0, max=3)),
+                io.String.Input("prompt", multiline=True, dynamic_prompts=True,
+                                tooltip="Shot 1 body: style, scene, first actions, dialogue. Text that already contains integrated_multimodal_description:, detailed_description: or subject_definitions: is used as-is."),
                 io.String.Input("overall_soundscape", optional=True, default="", multiline=True,
                                 tooltip="Ambience and physical sounds across the full video; empty becomes N/A."),
                 io.String.Input("non_diegetic_music", optional=True, default="", multiline=True,
                                 tooltip="Background music only the audience hears; empty becomes N/A."),
+                io.Int.Input("slot_count", optional=True, default=1, min=0, max=MAX_SLOTS,
+                             tooltip="Number of visible keyframe slots. Inputs beyond this count are hidden and ignored, even if connected."),
                 *slot_inputs,
             ],
             outputs=[
@@ -366,7 +374,7 @@ class MiniMaxH3Timeline(io.ComfyNode):
             cond = node_helpers.conditioning_set_values(cond, values)
         # echo the anchored picture count so the timeline can show which slots carry one
         return io.NodeOutput(cond, latent, final_prompt,
-                             ui={"kf_batch": sum(1 for s in timeline if s["image"] is not None)})
+                             ui={"kf_batch": [sum(1 for s in timeline if s["image"] is not None)]})
 
 
 class MiniMaxH3Extension(ComfyExtension):

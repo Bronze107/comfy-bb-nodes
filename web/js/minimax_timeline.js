@@ -280,7 +280,8 @@ app.registerExtension({
         nodeType.prototype.onExecuted = function (message) {
             const r = onExecuted?.apply(this, arguments);
             const state = this._bbTimelineState;
-            const batch = message?.kf_batch;
+            // custom UI values arrive as lists, like every other node's ui output
+            const batch = message?.kf_batch?.[0];
             if (state && batch !== undefined) {
                 state.batch = Number(batch);
                 this.widgets?.find((w) => w.name === "bb_timeline")?.triggerDraw?.();
