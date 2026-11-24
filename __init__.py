@@ -5,12 +5,15 @@ from typing_extensions import override
 
 from comfy_api.latest import ComfyExtension, io
 
+WEB_DIRECTORY = "./web"
+
 # The directory name "comfy-bb-nodes" is not a valid Python module name, so the
 # package cannot use relative imports. Expose the sibling modules via sys.path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from text_nodes import LoadWildcardFile, RandomFromList, WildcardReplace
 from video_nodes import VideoInfo, ConcatVideos, ResampleFPS, SplitVideoByFrames
+from minimax_nodes import MiniMaxH3Timeline
 from image_nodes import ScaleImageToTotalPixelsCoverCrop, MaskedInpaintCrop, MaskedInpaintPaste, IPhone5Camera, RicohGR3HDF, CCTVBodycam, KodakC713, ApplyLut
 from bbox_nodes import DescribeBoundingBoxes, RandomBoundingBoxes, RandomBoundingBoxesAdvanced
 from qwen_nodes import QwenImage21Sigmas, TextEncodeQwenImage21Latent
@@ -45,6 +48,7 @@ class BBExtension(ComfyExtension):
             TextEncodeQwenImage21Latent,
             QwenImage21Sigmas,
             MultiLoraLoader,
+            MiniMaxH3Timeline,
         ]
 
 
