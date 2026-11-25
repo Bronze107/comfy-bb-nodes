@@ -1,6 +1,7 @@
 import os
 import random
 import re
+import unicodedata
 
 from comfy_api.latest import io
 from folder_paths import (
@@ -45,6 +46,59 @@ def wildcard_replace(text, file_paths, seed):
         return rng.choice(lines[idx - 1])
 
     return re.sub(r"__(\d+)__", pick, text)
+
+
+# CJK punctuation that NFKC leaves alone. The fullwidth ASCII marks (，：？！（）　)
+# and the vertical/small presentation forms are already folded by NFKC by the time
+# these tables are applied.
+_CJK_PUNCT_TO_ASCII = str.maketrans({
+    "。": ".", "、": ",",
+    "「": '"', "」": '"', "『": '"', "』": '"',
+    "【": "[", "】": "]", "〔": "[", "〕": "]",
+    "《": "<", "》": ">", "〈": "<", "〉": ">",
+    "“": '"', "”": '"', "‘": "'", "’": "'",
+    "—": "-", "–": "-",
+})
+
+_ASCII_PUNCT_TO_CJK = str.maketrans({
+    "!": "！", "?": "？", ":": "：", ";": "；",
+    "(": "（", ")": "）", "[": "【", "]": "】", "~": "～",
+})
+
+
+def pair_double_quotes(text):
+    out = []
+    opening = True
+    for ch in text:
+        if ch == '"':
+            out.append("“" if opening else "”")
+            opening = not opening
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def normalize_punctuation(text, mode):
+    if mode == "keep":
+        return text
+    text = unicodedata.normalize("NFKC", text)
+    if mode == "to English":
+        # NFKC already turns U+2026 into three dots, which leaves dot runs of
+        # every length; collapse them to a single ASCII ellipsis.
+        return re.sub(r"\.{2,}", "...", text).translate(_CJK_PUNCT_TO_ASCII)
+    text = re.sub(r"\.{2,}", "……", text)
+    text = pair_double_quotes(text).translate(_ASCII_PUNCT_TO_CJK)
+    text = re.sub(r"(?<!\d),(?!\d)", "，", text)
+    # Only a period that ends a run of non-ASCII text is a sentence end; the
+    # rest are decimals, filenames and abbreviations and must survive.
+    return re.sub(r"(?<=[^\x00-\x7f])\.(?![0-9A-Za-z])", "。", text)
+
+
+def normalize_text(text, punctuation, collapse_spaces, strip):
+    text = normalize_punctuation(text, punctuation)
+    if collapse_spaces:
+        text = re.sub(r"\s+", " ", text)
+    return text.strip() if strip else text
 
 
 class LoadWildcardFile(io.ComfyNode):
@@ -125,3 +179,45 @@ class WildcardReplace(io.ComfyNode):
     @classmethod
     def execute(cls, text, file_paths, seed):
         return io.NodeOutput(wildcard_replace(text, list(file_paths.values()), seed))
+
+
+class NormalizeText(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="NormalizeText",
+            display_name="Normalize Text",
+            category="text",
+            description="Clean up prompt text: unify Chinese and English punctuation, collapse stray whitespace.",
+            inputs=[
+                io.String.Input("text", multiline=True, dynamic_prompts=True),
+                io.Combo.Input(
+                    "punctuation",
+                    options=["to English", "to Chinese", "keep"],
+                    default="to English",
+                    tooltip=(
+                        "to English folds every CJK and fullwidth punctuation mark to ASCII. "
+                        "to Chinese applies Chinese punctuation to ASCII marks, but leaves a '.' alone "
+                        "unless it follows a non-ASCII character, so '3.14' and 'Dr. Smith' survive. "
+                        "keep only runs Unicode NFKC normalization."
+                    ),
+                ),
+                io.Boolean.Input(
+                    "collapse_spaces",
+                    default=True,
+                    tooltip="Collapse runs of whitespace, including newlines, into single spaces.",
+                ),
+                io.Boolean.Input(
+                    "strip",
+                    default=True,
+                    tooltip="Trim leading and trailing whitespace.",
+                ),
+            ],
+            outputs=[
+                io.String.Output(),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, text, punctuation, collapse_spaces, strip):
+        return io.NodeOutput(normalize_text(text, punctuation, collapse_spaces, strip))

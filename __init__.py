@@ -11,7 +11,7 @@ WEB_DIRECTORY = "./web"
 # package cannot use relative imports. Expose the sibling modules via sys.path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from text_nodes import LoadWildcardFile, RandomFromList, WildcardReplace
+from text_nodes import LoadWildcardFile, NormalizeText, RandomFromList, WildcardReplace
 from video_nodes import VideoInfo, ConcatVideos, ResampleFPS, SplitVideoByFrames
 from minimax_nodes import MiniMaxH3Timeline
 from image_nodes import ScaleImageToTotalPixelsCoverCrop, MaskedInpaintCrop, MaskedInpaintPaste, IPhone5Camera, RicohGR3HDF, CCTVBodycam, KodakC713, ApplyLut
@@ -30,6 +30,7 @@ class BBExtension(ComfyExtension):
             LoadWildcardFile,
             RandomFromList,
             WildcardReplace,
+            NormalizeText,
             VideoInfo,
             ConcatVideos,
             ResampleFPS,
