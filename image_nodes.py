@@ -2,6 +2,7 @@ import math
 import os
 
 import torch
+from PIL import Image
 
 import comfy.utils
 import folder_paths
@@ -591,3 +592,62 @@ class ApplyLut(io.ComfyNode):
         path = folder_paths.get_full_path_or_raise("luts", lut)
         with open(path, encoding="utf-8-sig") as f:
             return io.NodeOutput(apply_lut(image, *parse_cube(f.read()), strength))
+
+
+def convert_webp_to_png(folder, overwrite):
+    converted, skipped_existing, skipped_animated = [], [], []
+    for name in sorted(os.listdir(folder)):
+        if not name.lower().endswith(".webp"):
+            continue
+        source = os.path.join(folder, name)
+        target = os.path.splitext(source)[0] + ".png"
+        if os.path.exists(target) and not overwrite:
+            skipped_existing.append(name)
+            continue
+        with Image.open(source) as img:
+            if img.n_frames > 1:
+                skipped_animated.append(name)
+                continue
+            img.save(target)
+        converted.append(name)
+    return converted, skipped_existing, skipped_animated
+
+
+class ConvertWebpToPng(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="ConvertWebpToPng",
+            display_name="Convert Webp To Png",
+            category="image",
+            description="Batch convert .webp files in a folder to .png with the same file names. Alpha is kept "
+            "and the .webp originals are left in place. Animated webp files are skipped and listed in the report.",
+            inputs=[
+                io.String.Input("folder", default="",
+                                tooltip="Folder with the .webp files. Absolute path, or relative to the ComfyUI "
+                                "input folder. Empty uses the input folder."),
+                io.Boolean.Input("overwrite", default=False,
+                                 tooltip="Replace existing .png files. When off, a .webp that already has a .png "
+                                 "is skipped."),
+            ],
+            outputs=[
+                io.Int.Output(display_name="converted", tooltip="Number of .png files written."),
+                io.String.Output(display_name="report", tooltip="What was converted and what was skipped."),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, folder, overwrite):
+        if not folder:
+            folder = folder_paths.get_input_directory()
+        elif not os.path.isabs(folder):
+            folder = os.path.join(folder_paths.get_input_directory(), folder)
+        if not os.path.isdir(folder):
+            raise ValueError(f"Folder not found: {folder}")
+        converted, skipped_existing, skipped_animated = convert_webp_to_png(folder, overwrite)
+        lines = [f"converted {len(converted)} file(s)"]
+        if skipped_existing:
+            lines.append("skipped, png exists: " + ", ".join(skipped_existing))
+        if skipped_animated:
+            lines.append("skipped, animated: " + ", ".join(skipped_animated))
+        return io.NodeOutput(len(converted), "\n".join(lines))
