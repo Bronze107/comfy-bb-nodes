@@ -18,6 +18,7 @@ from image_nodes import ScaleImageToTotalPixelsCoverCrop, MaskedInpaintCrop, Mas
 from bbox_nodes import DescribeBoundingBoxes, RandomBoundingBoxes, RandomBoundingBoxesAdvanced
 from qwen_nodes import QwenImage21Sigmas, TextEncodeQwenImage21Latent
 from model_nodes import MultiLoraLoader
+from relight_nodes import BBRelight, BBRelightLight
 from sampling_nodes import register_samplers
 
 register_samplers()
@@ -50,6 +51,8 @@ class BBExtension(ComfyExtension):
             TextEncodeQwenImage21Latent,
             QwenImage21Sigmas,
             MultiLoraLoader,
+            BBRelight,
+            BBRelightLight,
             MiniMaxH3Timeline,
         ]
 
